@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "heatbot",
+  "main": "src/index.mjs",
+  "compatibility_date": "2025-01-01",
+  "compatibility_flags": ["fetch_redirect_error"],
+  "workers_dev": true,
+  "vars": {
+    "GITHUB_CALLBACK_URL": "https://heatbot.nnftr.workers.dev/oauth/github/callback",
+    "WAKATIME_CALLBACK_URL": "https://heatbot.nnftr.workers.dev/oauth/wakatime/callback"
+  },
+  "observability": {
+    "enabled": false,
+    "redact_query_string": true,
+    "logs": { "enabled": false, "invocation_logs": false, "persist": false },
+    "traces": { "enabled": false, "persist": false }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "AUTH_SESSIONS",
+        "class_name": "AuthSession"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["AuthSession"]
+    }
+  ]
+}

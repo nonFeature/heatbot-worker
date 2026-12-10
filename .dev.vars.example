@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local `wrangler dev` only. Replace every placeholder.
+BOT_SHARED_SECRET=replace-with-a-long-random-value
+GITHUB_CLIENT_ID=replace-with-github-oauth-app-client-id
+GITHUB_CLIENT_SECRET=replace-with-github-oauth-app-client-secret
+GITHUB_CALLBACK_URL=http://localhost:8787/oauth/github/callback
+WAKATIME_CLIENT_ID=replace-with-wakatime-client-id
+WAKATIME_CLIENT_SECRET=replace-with-wakatime-client-secret
+WAKATIME_CALLBACK_URL=http://localhost:8787/oauth/wakatime/callback

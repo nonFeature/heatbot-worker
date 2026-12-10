@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "heatbot",
   "main": "src/index.mjs",
+  "build": { "command": "npm run build" },
   "compatibility_date": "2025-01-01",
   "compatibility_flags": ["fetch_redirect_error"],
   "workers_dev": true,

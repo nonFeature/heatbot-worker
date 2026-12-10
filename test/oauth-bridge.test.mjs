@@ -321,7 +321,10 @@ test('provider denial becomes a durable denied result without reflecting provide
     `https://bridge.example.workers.dev/oauth/github/callback?error=access_denied&error_description=private-detail&state=${encodeURIComponent(state)}`,
   ), env);
   assert.equal(callback.status, 200);
-  assert.equal((await callback.text()).includes('private-detail'), false);
+  const html = await callback.text();
+  assert.equal(html.includes('private-detail'), false);
+  assert.match(html, /data-state="denied"/);
+  assert.doesNotMatch(html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? '', /GitHub подключён|WakaTime подключён|you’re all/i);
 
   const firstResult = await responseJson(await worker.fetch(
     apiRequest('/api/auth/result', { owner_key: OWNER_KEY }), env,

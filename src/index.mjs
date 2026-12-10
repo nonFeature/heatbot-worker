@@ -1,3 +1,5 @@
+import { callbackPage } from './callback-page.mjs';
+
 const SESSION_KEY = 'session';
 const SESSION_TTL_SECONDS = 15 * 60;
 const EXPIRED_RESULT_GRACE_SECONDS = 60;
@@ -300,13 +302,6 @@ async function processCallback(ctx, body, env) {
   });
 }
 
-function callbackPage(message, status = 200) {
-  return new Response(message, {
-    status,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-  });
-}
-
 function sessionStub(env, ownerKey) {
   const id = env.AUTH_SESSIONS.idFromName(ownerKey);
   return env.AUTH_SESSIONS.get(id);
@@ -409,22 +404,31 @@ async function handleCallback(request, env, provider) {
   const url = new URL(request.url);
   const state = url.searchParams.get('state') ?? '';
   const match = /^([a-f0-9]{64})\.([A-Za-z0-9_-]{43})$/.exec(state);
-  if (!match) return callbackPage('Authorization state is invalid or expired.', 400);
-  if (!env.AUTH_SESSIONS) return callbackPage('Authorization is temporarily unavailable.', 503);
-  const result = await sessionRequest(env, match[1], '/callback', {
-    owner_key: match[1],
-    provider,
-    state,
-    code: url.searchParams.get('code'),
-    oauth_error: url.searchParams.get('error'),
-  });
+  if (!match) return callbackPage('expired', provider, 400);
+  if (!env.AUTH_SESSIONS) return callbackPage('unavailable', provider, 503);
+  let result;
+  try {
+    result = await sessionRequest(env, match[1], '/callback', {
+      owner_key: match[1],
+      provider,
+      state,
+      code: url.searchParams.get('code'),
+      oauth_error: url.searchParams.get('error'),
+    });
+  } catch {
+    // The callback may already be claimed: never retry or expose the exception.
+    return callbackPage('unavailable', provider, 503);
+  }
   const body = await readJson(result);
   if (result.status === 400 || result.status === 410) {
-    return callbackPage('Authorization state is invalid or expired.', 400);
+    return callbackPage('expired', provider, 400);
   }
-  if (result.status === 409) return callbackPage('Authorization was already handled. Return to the bot.', 409);
-  if (body?.status === 'complete') return callbackPage('Authorization complete. Return to the bot.');
-  return callbackPage('Authorization ended. Return to the bot.');
+  if (result.status === 409) return callbackPage('handled', provider, 409);
+  if (result.status >= 500) return callbackPage('unavailable', provider, 503);
+  if (result.ok && body?.status === 'complete') return callbackPage('complete', provider);
+  const pageState = body?.error === 'denied' ? 'denied'
+    : body?.error === 'expired' ? 'expired' : 'error';
+  return callbackPage(pageState, provider);
 }
 
 const worker = {

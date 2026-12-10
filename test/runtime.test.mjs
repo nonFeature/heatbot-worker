@@ -13,7 +13,7 @@ const WRANGLER = JSON.parse(readFileSync(new URL('../wrangler.json', import.meta
 function createRuntime(outboundService) {
   return new Miniflare(convertV4MiniflareOptions({
     name: 'oauth-runtime-test',
-    modules: ['./fixtures/runtime-worker.mjs', '../src/index.mjs'].map((path) => ({
+    modules: ['./fixtures/runtime-worker.mjs', '../src/index.mjs', '../src/callback-page.mjs', '../src/generated/callback-assets.mjs'].map((path) => ({
       type: 'ESModule',
       path: fileURLToPath(new URL(path, import.meta.url)),
       contents: readFileSync(new URL(path, import.meta.url), 'utf8'),

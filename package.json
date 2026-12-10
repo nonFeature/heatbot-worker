@@ -3,8 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "node scripts/build-callback.mjs",
+    "pretest": "npm run build",
     "test": "node --test test/*.test.mjs",
-    "test:unit": "node --test test/oauth-bridge.test.mjs test/session-safety.test.mjs",
+    "pretest:unit": "npm run build",
+    "test:unit": "node --test test/oauth-bridge.test.mjs test/session-safety.test.mjs test/callback-page.test.mjs test/callback-enhancement.test.mjs",
+    "pretest:runtime": "npm run build",
     "test:runtime": "node --test test/runtime.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
@@ -13,6 +17,10 @@
     "node": ">=22.12.0"
   },
   "devDependencies": {
+    "@fontsource-variable/google-sans": "5.3.4",
+    "@material-design-icons/svg": "0.14.15",
+    "@material/web": "2.5.0",
+    "esbuild": "0.28.2",
     "miniflare": "5.20261207.1",
     "wrangler": "^4.170.0"
   }

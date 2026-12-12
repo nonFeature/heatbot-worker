@@ -182,6 +182,17 @@ test('callback uses embedded Google Sans and the site’s Feature Mono instead o
   assert.match(css, /--md-ref-typeface-plain:\s*"Google Sans"/);
 });
 
+test('callback keeps only non-rendered Feature Mono attribution, not the full font license', async () => {
+  const html = await (await renderPage('complete', 'github')).text();
+  const attribution = 'Feature Mono developed by Anastasia Vrublevskaya at HSE ART AND DESIGN SCHOOL';
+  const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((match) => match[1]).join('\n');
+  assert.ok([...css.matchAll(/\/\*[\s\S]*?\*\//g)].some(([comment]) => comment.includes(attribution)));
+  assert.ok(!documentMarkup(html).includes(attribution), 'font credit must not add visible UI');
+  assert.ok(!html.includes('This font is distributed under a Creative Commons license.'));
+  assert.ok(!html.includes('Этот шрифт распространяется по лицензии Creative Commons.'));
+  assert.ok(!html.includes('https://hsedesignlab.ru/hsefonts'));
+});
+
 test('callback icons come directly from Material Icons assets, with unchanged geometry and decorative semantics', async () => {
   const states = { complete: 'check_circle', denied: 'cancel', expired: 'schedule', unavailable: 'warning_amber', handled: 'info', error: 'error_outline' };
   const geometry = (svg) => svg.match(/<(?:path|circle|polyline|line|rect|ellipse)\b[^>]*\/?\s*>/g)?.map((node) => node.replace(/\s+/g, ' ').replace(/\s*\/>/g, '/>'));

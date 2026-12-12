@@ -5,8 +5,10 @@
 only for the nonFeature wordmark, as in that site's drawer and footer.
 
 The original font's embedded attribution is retained: **Sia Vrublevskaya**,
-**HSE ART AND DESIGN SCHOOL**. The supplied repository contains no separate
-license for this font; this file does not grant additional rights.
+**HSE ART AND DESIGN SCHOOL**. See the accompanying
+[license notice](fonts/LICENSE-FeatureMono.txt), which says the font is
+distributed under a Creative Commons license without specifying a variant or
+version. The required attribution is: **Feature Mono developed by Anastasia Vrublevskaya at HSE ART AND DESIGN SCHOOL**.
 
 Google Sans Latin/Cyrillic is supplied by the pinned
 `@fontsource-variable/google-sans` package (SIL Open Font License 1.1).

@@ -1,10 +1,14 @@
 import { callbackPage } from './callback-page.mjs';
 
 const SESSION_KEY = 'session';
+const START_BUDGET_KEY = 'oauth_start_budget';
 const SESSION_TTL_SECONDS = 15 * 60;
+const START_BUDGET_WINDOW_MS = 24 * 60 * 60 * 1000;
 const EXPIRED_RESULT_GRACE_SECONDS = 60;
 const OWNER_KEY_PATTERN = /^[a-f0-9]{64}$/;
 const FLOW_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+const STATE_EXPIRY_PATTERN = /^\d{10}$/;
+const SIGNATURE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const encoder = new TextEncoder();
 
 function jsonResponse(body, status = 200) {
@@ -24,6 +28,66 @@ function randomToken(byteLength = 32) {
   const bytes = new Uint8Array(byteLength);
   crypto.getRandomValues(bytes);
   return base64Url(bytes);
+}
+
+function decodeCanonicalBase64Url(value) {
+  if (typeof value !== 'string' || !SIGNATURE_PATTERN.test(value)) return null;
+  try {
+    const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+    return base64Url(bytes) === value ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+function parseState(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.split('.');
+  if (parts.length !== 4 || !OWNER_KEY_PATTERN.test(parts[0]) ||
+      !FLOW_ID_PATTERN.test(parts[1]) || !STATE_EXPIRY_PATTERN.test(parts[2]) ||
+      !SIGNATURE_PATTERN.test(parts[3])) return null;
+  const signature = decodeCanonicalBase64Url(parts[3]);
+  if (!signature || signature.length !== 32) return null;
+  return { ownerKey: parts[0], flowId: parts[1], expiresSeconds: parts[2], signature };
+}
+
+async function verifyState(value, provider, secret) {
+  const parsed = parseState(value);
+  if (!parsed) return { valid: false, malformed: true };
+  if (typeof secret !== 'string' || secret.length === 0) return { valid: false, unavailable: true };
+  const key = await crypto.subtle.importKey(
+    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'],
+  );
+  const message = encoder.encode(
+    `heatbot-oauth-state:v1:${provider}:${parsed.ownerKey}.${parsed.flowId}.${parsed.expiresSeconds}`,
+  );
+  const verified = await crypto.subtle.verify('HMAC', key, parsed.signature, message);
+  if (!verified) return { valid: false };
+  const expiresAt = Number(parsed.expiresSeconds) * 1000;
+  const now = Date.now();
+  if (expiresAt <= now || expiresAt > now + SESSION_TTL_SECONDS * 1000) return { valid: false };
+  return { valid: true, ...parsed, expiresAt };
+}
+
+async function signState(ownerKey, flowId, expiresAt, provider, secret) {
+  if (typeof secret !== 'string' || secret.length === 0) return null;
+  const expiresSeconds = String(Math.floor(expiresAt / 1000));
+  const payload = `${ownerKey}.${flowId}.${expiresSeconds}`;
+  const key = await crypto.subtle.importKey(
+    'raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'],
+  );
+  const signature = await crypto.subtle.sign(
+    'HMAC', key, encoder.encode(`heatbot-oauth-state:v1:${provider}:${payload}`),
+  );
+  return `${payload}.${base64Url(new Uint8Array(signature))}`;
+}
+
+function startLimit(env) {
+  const raw = env.OAUTH_STARTS_PER_DAY;
+  if (typeof raw !== 'string' || !/^[0-9]+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isInteger(value) && value >= 1 && value <= 100 ? value : null;
 }
 
 async function createPkceChallenge(verifier) {
@@ -53,6 +117,12 @@ function validCallbackUrl(raw, provider) {
 }
 
 async function startSession(storage, { owner_key: ownerKey, provider }, env) {
+  if (typeof env.BOT_SHARED_SECRET !== 'string' || env.BOT_SHARED_SECRET.length === 0) {
+    return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
+  }
+  const limit = startLimit(env);
+  if (limit === null) return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
+
   const current = await loadSession(storage);
   if (current) {
     if (current.provider === provider && current.status === 'pending') {
@@ -69,8 +139,22 @@ async function startSession(storage, { owner_key: ownerKey, provider }, env) {
     return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
   }
 
+  const createdAt = Date.now();
+  const budget = await loadStartBudget(storage, createdAt);
+  if (budget.createdAt.length >= limit) {
+    await rescheduleAlarm(storage, null);
+    return jsonResponse({ status: 'error', error: 'ratelimit' }, 429);
+  }
+
+  const expiresAt = Math.floor(createdAt / 1000) * 1000 + SESSION_TTL_SECONDS * 1000;
   const nonce = randomToken();
-  const state = `${ownerKey}.${nonce}`;
+  let state;
+  try {
+    state = await signState(ownerKey, nonce, expiresAt, provider, env.BOT_SHARED_SECRET);
+  } catch {
+    return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
+  }
+  if (!state) return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
   const verifier = provider === 'github' ? randomToken() : undefined;
   const challenge = verifier ? await createPkceChallenge(verifier) : undefined;
   const authorizationUrl = new URL(
@@ -94,15 +178,16 @@ async function startSession(storage, { owner_key: ownerKey, provider }, env) {
     ownerKey,
     provider,
     status: 'pending',
-    createdAt: Date.now(),
-    expiresAt: Date.now() + SESSION_TTL_SECONDS * 1000,
+    createdAt,
+    expiresAt,
     state,
     flowId: nonce,
     ...(verifier ? { verifier } : {}),
     authorizationUrl: authorizationUrl.toString(),
   };
+  await storage.put(START_BUDGET_KEY, { createdAt: [...budget.createdAt, createdAt] });
   await storage.put(SESSION_KEY, session);
-  await storage.setAlarm(session.expiresAt);
+  await rescheduleAlarm(storage, session);
   return jsonResponse({ status: 'started', authorization_url: session.authorizationUrl });
 }
 
@@ -221,10 +306,41 @@ async function exchangeAndIdentify(provider, code, session, env) {
   }
 }
 
-async function clearSession(storage) {
-  await storage.deleteAlarm();
-  await storage.delete(SESSION_KEY);
+async function loadStartBudget(storage, now = Date.now()) {
+  const current = await storage.get(START_BUDGET_KEY);
+  const createdAt = Array.isArray(current?.createdAt)
+    ? current.createdAt
+      .filter((value) => Number.isInteger(value) && value > now - START_BUDGET_WINDOW_MS && value <= now)
+      .sort((a, b) => a - b)
+    : [];
+  if (createdAt.length === 0) {
+    if (current) await storage.delete(START_BUDGET_KEY);
+    return { createdAt: [] };
+  }
+  if (!current || createdAt.length !== current.createdAt.length) {
+    await storage.put(START_BUDGET_KEY, { createdAt });
+  }
+  return { createdAt };
 }
+
+async function rescheduleAlarm(storage, session) {
+  const budget = await loadStartBudget(storage);
+  const candidates = [];
+  if (session) candidates.push(session.status === 'error' && session.error === 'expired'
+    ? session.cleanupAt : session.expiresAt);
+  if (budget.createdAt.length > 0) candidates.push(budget.createdAt[0] + START_BUDGET_WINDOW_MS);
+  if (candidates.length === 0) {
+    await storage.deleteAlarm();
+    return;
+  }
+  await storage.setAlarm(Math.min(...candidates));
+}
+
+async function clearSession(storage) {
+  await storage.delete(SESSION_KEY);
+  await rescheduleAlarm(storage, null);
+}
+
 
 async function saveResult(storage, session, result) {
   const expired = result.error === 'expired' || session.expiresAt <= Date.now();
@@ -245,7 +361,7 @@ async function saveResult(storage, session, result) {
       ? { identity: result.identity } : { error: result.error }),
   };
   await storage.put(SESSION_KEY, finalSession);
-  await storage.setAlarm(expired ? cleanupAt : session.expiresAt);
+  await rescheduleAlarm(storage, finalSession);
 }
 
 async function loadSession(storage) {
@@ -267,13 +383,16 @@ async function processCallback(ctx, body, env) {
   const storage = ctx.storage;
   const claim = await ctx.blockConcurrencyWhile(async () => {
     const session = await loadSession(storage);
-    if (!session || body.owner_key !== session.ownerKey || body.state !== `${session.ownerKey}.${session.flowId}` || body.provider !== session.provider) {
+    const state = parseState(body.state);
+    if (!session || !state || body.owner_key !== session.ownerKey ||
+        state.ownerKey !== session.ownerKey || state.flowId !== session.flowId || body.provider !== session.provider) {
       return jsonResponse({ status: 'invalid_state' }, 400);
     }
     if (session.status === 'error' && session.error === 'expired') {
       return jsonResponse({ status: 'error', error: 'expired' }, 410);
     }
     if (session.status !== 'pending') return jsonResponse({ status: 'already_handled' }, 409);
+    if (body.state !== session.state) return jsonResponse({ status: 'invalid_state' }, 400);
     if (body.oauth_error) {
       const error = body.oauth_error === 'access_denied' || body.oauth_error === 'user_denied'
         ? 'denied' : 'provider';
@@ -325,7 +444,7 @@ export class AuthSession {
   async alarm() {
     return this.ctx.blockConcurrencyWhile(async () => {
       const session = await loadSession(this.storage);
-      if (session) await this.storage.setAlarm(session.cleanupAt ?? session.expiresAt);
+      await rescheduleAlarm(this.storage, session);
     });
   }
 
@@ -384,6 +503,9 @@ export class AuthSession {
 }
 
 async function handleApiRequest(request, env, operation) {
+  if (operation === 'start' && (typeof env.BOT_SHARED_SECRET !== 'string' || env.BOT_SHARED_SECRET.length === 0)) {
+    return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
+  }
   if (!env.BOT_SHARED_SECRET || request.headers.get('authorization') !== `Bearer ${env.BOT_SHARED_SECRET}`) {
     return jsonResponse({ status: 'error', error: 'unauthorized' }, 401);
   }
@@ -392,6 +514,9 @@ async function handleApiRequest(request, env, operation) {
       (['start', 'cancel'].includes(operation) && !['github', 'wakatime'].includes(body.provider)) ||
       (operation === 'ack' && (typeof body.flow_id !== 'string' || !FLOW_ID_PATTERN.test(body.flow_id)))) {
     return jsonResponse({ status: 'error', error: 'invalid_request' }, 400);
+  }
+  if (operation === 'start' && startLimit(env) === null) {
+    return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
   }
   if (!env.AUTH_SESSIONS) return jsonResponse({ status: 'error', error: 'unavailable' }, 503);
   return sessionRequest(env, body.owner_key, `/${operation}`, ['start', 'cancel'].includes(operation)
@@ -403,13 +528,19 @@ async function handleApiRequest(request, env, operation) {
 async function handleCallback(request, env, provider) {
   const url = new URL(request.url);
   const state = url.searchParams.get('state') ?? '';
-  const match = /^([a-f0-9]{64})\.([A-Za-z0-9_-]{43})$/.exec(state);
-  if (!match) return callbackPage('expired', provider, 400);
+  let verified;
+  try {
+    verified = await verifyState(state, provider, env.BOT_SHARED_SECRET);
+  } catch {
+    return callbackPage('unavailable', provider, 503);
+  }
+  if (verified.unavailable) return callbackPage('unavailable', provider, 503);
+  if (!verified.valid) return callbackPage('expired', provider, 400);
   if (!env.AUTH_SESSIONS) return callbackPage('unavailable', provider, 503);
   let result;
   try {
-    result = await sessionRequest(env, match[1], '/callback', {
-      owner_key: match[1],
+    result = await sessionRequest(env, verified.ownerKey, '/callback', {
+      owner_key: verified.ownerKey,
       provider,
       state,
       code: url.searchParams.get('code'),

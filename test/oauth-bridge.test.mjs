@@ -5,6 +5,7 @@ import worker, { AuthSession } from '../src/index.mjs';
 const OWNER_KEY = 'a'.repeat(64);
 const ENV = {
   BOT_SHARED_SECRET: 'bot-secret-for-tests',
+  OAUTH_STARTS_PER_DAY: '6',
   GITHUB_CLIENT_ID: 'github-client-id',
   GITHUB_CLIENT_SECRET: 'github-client-secret',
   GITHUB_CALLBACK_URL: 'https://bridge.example.workers.dev/oauth/github/callback',

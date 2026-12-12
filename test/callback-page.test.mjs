@@ -1,13 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import worker from '../src/index.mjs';
 
 const BASE = 'https://bridge.example.workers.dev';
 const OWNER = 'a'.repeat(64);
 const FLOW = 'b'.repeat(43);
-const STATE = `${OWNER}.${FLOW}`;
+const STATE_SECRET = 'callback-test-shared-secret';
+
+function signedState(provider) {
+  const expiresSeconds = String(Math.floor(Date.now() / 1000) + 600);
+  const payload = `${OWNER}.${FLOW}.${expiresSeconds}`;
+  const signature = createHmac('sha256', STATE_SECRET)
+    .update(`heatbot-oauth-state:v1:${provider}:${payload}`)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
 const PROVIDERS = { github: 'GitHub', wakatime: 'WakaTime' };
 const STATES = {
   complete: { title: /подключ/iu, status: 200 },
@@ -219,7 +228,7 @@ for (const provider of ['untrusted-provider-marker-4826', 'constructor', '__prot
 
 function callbackRequest(provider, parameters = {}) {
   const url = new URL(`/oauth/${provider}/callback`, BASE);
-  for (const [key, value] of Object.entries({ state: STATE, code: 'private-code-marker-4826', ...parameters })) {
+  for (const [key, value] of Object.entries({ state: signedState(provider), code: 'private-code-marker-4826', ...parameters })) {
     if (value !== null && value !== undefined) url.searchParams.set(key, value);
   }
   return new Request(url);
@@ -231,6 +240,8 @@ function sessionFixture(t, body = { status: 'complete' }, status = 200) {
     throw new Error('Callback UI tests must never call a real OAuth provider');
   });
   const env = {
+    BOT_SHARED_SECRET: STATE_SECRET,
+    OAUTH_STARTS_PER_DAY: '6',
     AUTH_SESSIONS: {
       idFromName(name) {
         assert.equal(name, OWNER);
@@ -285,30 +296,32 @@ for (const [provider, label] of Object.entries(PROVIDERS)) {
 
   test(`${label} missing session binding renders unavailable with HTTP 503`, async (t) => {
     const { network } = sessionFixture(t);
-    const response = await worker.fetch(callbackRequest(provider), {});
+    const state = signedState(provider);
+    const response = await worker.fetch(callbackRequest(provider, { state }), { BOT_SHARED_SECRET: STATE_SECRET });
     assert.equal(response.status, 503);
     const html = await response.text();
     assertState(html, 'unavailable', provider);
     assertHeaders(response);
     assertBrandAndRecovery(html);
-    assertPrivate(html, [STATE, OWNER, FLOW, 'private-code-marker-4826']);
+    assertPrivate(html, [state, OWNER, FLOW, 'private-code-marker-4826']);
     assert.equal(network.mock.callCount(), 0);
   });
 
   test(`${label} rejected session request renders private unavailable UI with HTTP 503`, async (t) => {
     const { env, network } = sessionFixture(t);
+    const state = signedState(provider);
     const session = t.mock.fn(async () => {
       throw new Error('private-durable-exception-marker-4826');
     });
     t.mock.method(env.AUTH_SESSIONS, 'get', () => ({ fetch: session }));
-    const response = await worker.fetch(callbackRequest(provider), env);
+    const response = await worker.fetch(callbackRequest(provider, { state }), env);
     assert.equal(response.status, 503);
     const html = await response.text();
     assertState(html, 'unavailable', provider);
     assertHeaders(response);
     assertSelfContained(response, html);
     assertBrandAndRecovery(html);
-    assertPrivate(html, [STATE, OWNER, FLOW, 'private-code-marker-4826', 'private-durable-exception-marker-4826']);
+    assertPrivate(html, [state, OWNER, FLOW, 'private-code-marker-4826', 'private-durable-exception-marker-4826']);
     assert.equal(session.mock.callCount(), 1, 'never retry a potentially claimed callback');
     assert.equal(network.mock.callCount(), 0);
   });
@@ -316,9 +329,11 @@ for (const [provider, label] of Object.entries(PROVIDERS)) {
   for (const scenario of ROUTE_CASES) {
     test(`${label} routing: ${scenario.name} renders ${scenario.state}`, async (t) => {
       const { env, calls, network } = sessionFixture(t, scenario.body, scenario.upstream);
+      const state = signedState(provider);
       const code = '<svg onload="private-code-marker-4826">';
       const oauthError = '<script>private-oauth-error-marker-4826</script>';
       const response = await worker.fetch(callbackRequest(provider, {
+        state,
         code,
         error: oauthError,
         error_description: 'private-description-marker-4826',
@@ -329,12 +344,12 @@ for (const [provider, label] of Object.entries(PROVIDERS)) {
       assertState(html, scenario.state, provider);
       assertHeaders(response);
       assertBrandAndRecovery(html);
-      assertPrivate(html, [STATE, OWNER, FLOW, 'private-code-marker-4826', 'private-oauth-error-marker-4826',
+      assertPrivate(html, [state, OWNER, FLOW, 'private-code-marker-4826', 'private-oauth-error-marker-4826',
         'private-description-marker-4826', 'private-access-token-marker-4826', 'private-durable-error-marker-4826']);
       assert.equal(calls.length, 1);
       assert.equal(calls[0].url.pathname, '/callback');
       assert.equal(calls[0].method, 'POST');
-      assert.deepEqual(calls[0].body, { owner_key: OWNER, provider, state: STATE, code, oauth_error: oauthError });
+      assert.deepEqual(calls[0].body, { owner_key: OWNER, provider, state, code, oauth_error: oauthError });
       assert.equal(network.mock.callCount(), 0);
     });
   }

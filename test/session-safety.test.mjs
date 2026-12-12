@@ -6,6 +6,7 @@ const OWNER = 'b'.repeat(64);
 const BASE = 'https://bridge.example.workers.dev';
 const CONFIG = {
   BOT_SHARED_SECRET: 'test-only-bot-secret',
+  OAUTH_STARTS_PER_DAY: '6',
   GITHUB_CLIENT_ID: 'test-github-id',
   GITHUB_CLIENT_SECRET: 'test-github-secret',
   GITHUB_CALLBACK_URL: BASE + '/oauth/github/callback',
@@ -74,9 +75,15 @@ test('alarm expires and then physically removes an abandoned session', async (t)
   now += 60_000;
   await f.object.alarm();
   assert.equal(f.values.has('session'), false);
-  assert.equal(f.storage.alarmAt, undefined);
+  // Expired sessions are gone, but their independent quota survives until 24h.
+  assert.equal(f.storage.alarmAt, session.createdAt + 24 * 60 * 60_000);
+  assert.deepEqual(f.values.get('oauth_start_budget').createdAt, [session.createdAt]);
   assert.equal((await f.api('result')).status, 200);
   assert.deepEqual(await (await f.api('result')).json(), { status: 'idle' });
+  now = f.storage.alarmAt;
+  await f.object.alarm();
+  assert.equal(f.values.has('oauth_start_budget'), false);
+  assert.equal(f.storage.alarmAt, undefined);
   await f.start();
 });
 

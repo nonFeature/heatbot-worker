@@ -24,6 +24,7 @@ function createRuntime(outboundService) {
     durableObjects: { AUTH_SESSIONS: { className: 'AuthSession', useSQLite: true } },
     bindings: {
       BOT_SHARED_SECRET: SECRET,
+      OAUTH_STARTS_PER_DAY: '6',
       GITHUB_CLIENT_ID: 'runtime-github-id',
       GITHUB_CLIENT_SECRET: 'runtime-github-secret',
       GITHUB_CALLBACK_URL: BASE + '/oauth/github/callback',

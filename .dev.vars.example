@@ -1,5 +1,8 @@
 # Copy to .dev.vars for local `wrangler dev` only. Replace every placeholder.
+# Deployment requires these bindings in Cloudflare; local files are not uploaded.
 BOT_SHARED_SECRET=replace-with-a-long-random-value
+# Required for OAuth starts: per-owner rolling 24-hour limit (integer 1–100).
+OAUTH_STARTS_PER_DAY=6
 GITHUB_CLIENT_ID=replace-with-github-oauth-app-client-id
 GITHUB_CLIENT_SECRET=replace-with-github-oauth-app-client-secret
 GITHUB_CALLBACK_URL=http://localhost:8787/oauth/github/callback

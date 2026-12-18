@@ -1,94 +1,33 @@
-import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 
-// Ship Google's actual M3 button, not a CSS imitation. Everything is inlined
-// so an OAuth callback never contacts a CDN with a sensitive URL in history.
-const result = await build({
-  stdin: {
-    contents: `import '@material/web/button/filled-button.js';
-const fallback = document.getElementById('telegram-link');
-async function enhanceAction() {
-  const component = globalThis.customElements?.get('md-filled-button');
-  if (!fallback || !component ||
-      typeof HTMLElement.prototype.attachInternals !== 'function' ||
-      typeof globalThis.ElementInternals?.prototype.setFormValue !== 'function') return;
-  let button;
-  let replaced = false;
-  try {
-    button = document.createElement('md-filled-button');
-    if (!(button instanceof component)) return;
-    button.href = fallback.getAttribute('href');
-    // Keep the original link and its children intact until rendering succeeds.
-    button.append(...[...fallback.childNodes].map((node) => node.cloneNode(true)));
-    button.hidden = true;
-    button.style.display = 'none';
-    fallback.after(button);
-    await button.updateComplete;
-    const link = button.shadowRoot?.querySelector('a[href]');
-    if (!link || link.getAttribute('href') !== fallback.getAttribute('href')) {
-      button.remove();
-      return;
-    }
-    const focused = document.activeElement === fallback;
-    button.id = fallback.id;
-    button.hidden = false;
-    button.style.removeProperty('display');
-    fallback.replaceWith(button);
-    replaced = true;
-    if (focused) button.focus();
-  } catch {
-    if (replaced) button.replaceWith(fallback);
-    else button?.remove();
-  }
-}
-void enhanceAction();`,
-    resolveDir: fileURLToPath(new URL('../', import.meta.url)),
-    sourcefile: 'callback-button.js',
-  },
-  bundle: true,
-  write: false,
-  minify: true,
-  format: 'iife',
-  target: 'es2022',
-  legalComments: 'inline',
-});
-const script = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-const scriptHash = createHash('sha256').update(script).digest('base64');
 const fontData = async (path) => (await readFile(new URL(`../${path}`, import.meta.url))).toString('base64');
 const faces = await Promise.all([
-  ['google-sans-latin-wght-normal.woff2', 'U+0000-00FF,U+2000-206F'],
-  ['google-sans-cyrillic-wght-normal.woff2', 'U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'],
-].map(async ([file, range]) => `@font-face{font-family:"Google Sans";src:url(data:font/woff2;base64,${await fontData(`node_modules/@fontsource-variable/google-sans/files/${file}`)}) format('woff2');font-weight:400 700;font-style:normal;font-display:swap;unicode-range:${range}}`));
+  ['manrope-cyrillic-wght-normal.woff2', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116'],
+  ['manrope-cyrillic-ext-wght-normal.woff2', 'U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F'],
+  ['manrope-latin-wght-normal.woff2', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
+  ['manrope-latin-ext-wght-normal.woff2', 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF'],
+].map(async ([file, range]) => `@font-face{font-family:"Manrope";src:url(data:font/woff2;base64,${await fontData(`node_modules/@fontsource-variable/manrope/files/${file}`)}) format('woff2-variations');font-weight:200 800;font-style:normal;font-display:swap;unicode-range:${range}}`));
 const featureMono = `@font-face{font-family:"Feature Mono";src:url(data:font/ttf;base64,${await fontData('src/assets/fonts/FeatureMono-Medium.ttf')}) format('truetype');font-weight:500;font-style:normal;font-display:swap}`;
 
-// Read the actual library assets; do not hand-copy or redraw their geometry.
 const icons = Object.fromEntries(await Promise.all([
   'check_circle', 'cancel', 'schedule', 'warning_amber', 'info', 'error_outline', 'send',
 ].map(async (name) => {
   const svg = await readFile(new URL(`../node_modules/@material-design-icons/svg/outlined/${name}.svg`, import.meta.url), 'utf8');
-  return [name, svg.replace('<svg', `<svg class="material-icons-outlined" data-icon="${name}" aria-hidden="true" fill="currentColor"${name === 'send' ? ' slot="icon"' : ''}`)];
+  return [name, svg.replace('<svg', `<svg class="material-icons-outlined" data-icon="${name}" aria-hidden="true" fill="currentColor"`)];
 })));
 
 const dependencyNotices = await Promise.all([
-  '@fontsource-variable/google-sans/LICENSE', '@material-design-icons/svg/LICENSE',
-  '@material/web/LICENSE', 'lit/LICENSE', 'lit-html/LICENSE',
-  'lit-element/LICENSE', '@lit/reactive-element/LICENSE',
-  'tslib/LICENSE.txt', 'tslib/CopyrightNotice.txt',
+  '@fontsource-variable/manrope/LICENSE', '@material-design-icons/svg/LICENSE',
 ].map(async (path) => `${path}\n${await readFile(new URL(`../node_modules/${path}`, import.meta.url), 'utf8')}`));
 const notices = ['Feature Mono developed by Anastasia Vrublevskaya at HSE ART AND DESIGN SCHOOL', ...dependencyNotices].join('\n\n');
 const output = new URL('../src/generated/callback-assets.mjs', import.meta.url);
 await mkdir(new URL('.', output), { recursive: true });
 const contents = '// Generated by npm run build; do not edit.\n' +
-  `export const buttonScript = ${JSON.stringify(script)};\n` +
-  `export const buttonScriptHash = ${JSON.stringify(scriptHash)};\n` +
   `export const callbackIcons = ${JSON.stringify(icons)};\n` +
   `export const fontCss = ${JSON.stringify(`/* ${notices.replace(/\*\//g, '* /')} */\n${featureMono}\n${faces.join('\n')}`)};\n`;
 const previous = await readFile(output, 'utf8').catch((error) => {
   if (error.code !== 'ENOENT') throw error;
   return null;
 });
-// Avoid an endless Wrangler watch/build loop from identical generated output.
 if (contents !== previous) await writeFile(output, contents);
-console.log(`Callback assets: Material Web 2.5.0, Material Icons Outlined, Google Sans Latin/Cyrillic + Feature Mono; ${Buffer.byteLength(script)} bytes JS.`);
+console.log('Callback assets: Material Icons Outlined, Manrope Latin/Cyrillic + Feature Mono; no client-side JavaScript.');

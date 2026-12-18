@@ -1,4 +1,4 @@
-import { buttonScript, buttonScriptHash, callbackIcons, fontCss } from './generated/callback-assets.mjs';
+import { callbackIcons, fontCss } from './generated/callback-assets.mjs';
 
 const CONTENT = {
   complete: {
@@ -51,97 +51,120 @@ export function callbackPage(state, provider, status = 200) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#101113">
+  <meta name="theme-color" content="#18191b">
   <title>${title} · nonFeature</title>
   <style>
     ${fontCss}
     :root {
       color-scheme: dark;
-      font-family: "Google Sans", sans-serif;
-      --md-ref-typeface-brand: "Google Sans";
-      --md-ref-typeface-plain: "Google Sans";
-      /* Brand values from nonFeature/site src/index.css. */
-      --md-sys-color-primary: #eec643;
-      --md-sys-color-on-primary: #101113;
-      --md-sys-color-secondary: #e24700;
-      --md-sys-color-surface: #101113;
-      --md-sys-color-surface-container: #1b1e24;
-      --md-sys-color-surface-container-high: #2d2d2a;
-      --md-sys-color-on-surface: #f3f4f6;
-      --md-sys-color-on-surface-variant: #b9bbc2;
-      --md-sys-color-outline-variant: #383834;
-      --md-sys-color-error: #ffb59b;
-      --md-filled-button-container-height: 48px;
-      --md-filled-button-label-text-size: .9375rem;
+      font-family: "Manrope", system-ui, sans-serif;
+      font-synthesis: none;
+      text-rendering: optimizeLegibility;
+      --site-bg: #18191b;
+      --site-surface: #222325;
+      --site-raised: #2c2d2f;
+      --site-text: #f4f4f3;
+      --site-muted: #a4a5a6;
+      --site-accent: #eec643;
+      --site-border: #6d6f73;
     }
     * { box-sizing: border-box; }
     body {
+      min-block-size: 100vh;
+      min-block-size: 100svh;
       margin: 0;
-      min-height: 100dvh;
-      padding: 24px;
+      color: var(--site-text);
+      background: var(--site-bg);
+    }
+    .site-header {
+      inline-size: min(100%, 81rem);
+      min-block-size: 5rem;
+      margin-inline: auto;
+      padding-inline: clamp(1.5rem, 5vw, 4.5rem);
+      display: flex;
+      align-items: center;
+    }
+    .brand { display: inline-flex; align-items: center; gap: .75rem; color: inherit; text-decoration: none; }
+    .brand svg { inline-size: 2.5rem; block-size: 2.5rem; flex: none; border-radius: .5rem; }
+    .brand-name { font-family: "Feature Mono", monospace; font-size: 1.125rem; font-weight: 500; line-height: 1.2; letter-spacing: -.02em; }
+    main {
+      inline-size: min(100%, 81rem);
+      min-block-size: calc(100svh - 5rem);
+      margin-inline: auto;
+      padding: clamp(5rem, 12vh, 9rem) clamp(1.5rem, 5vw, 4.5rem);
       display: grid;
       align-content: center;
-      justify-items: center;
-      color: var(--md-sys-color-on-surface);
-      background: var(--md-sys-color-surface);
     }
-    main { width: min(100%, 496px); min-width: 0; }
-    .brand { display: flex; align-items: center; gap: 12px; margin: 0 0 24px 4px; }
-    .brand svg { width: 40px; height: 40px; border-radius: 12px; flex: none; }
-    .brand-name { font-family: "Feature Mono", monospace; font-size: 1.125rem; font-weight: 500; letter-spacing: -.02em; }
-    .panel {
-      padding: 32px;
-      background: var(--md-sys-color-surface-container-high);
-      border: 1px solid #eec6431f;
-      border-radius: 28px;
+    .result { inline-size: min(100%, 54rem); }
+    .context { display: flex; align-items: center; gap: .75rem; margin: 0 0 1.5rem; color: var(--site-muted); font-size: .875rem; line-height: 1.5; }
+    .context svg { inline-size: 1.5rem; block-size: 1.5rem; flex: none; color: var(--site-accent); }
+    h1 { max-inline-size: 15ch; margin: 0; font-size: clamp(2.75rem, 3vw + 1rem, 4.5rem); font-weight: 600; line-height: 1.1; letter-spacing: -.04em; text-wrap: balance; overflow-wrap: anywhere; }
+    .description { max-inline-size: 42rem; margin: 1.25rem 0 0; color: var(--site-muted); font-size: 1.125rem; line-height: 1.55; text-wrap: pretty; }
+    .actions { margin-block-start: 2rem; }
+    a#telegram-link {
+      inline-size: fit-content;
+      min-block-size: 3rem;
+      max-inline-size: 100%;
+      padding: .75rem 1.25rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: .625rem;
+      border: 0;
+      border-radius: .75rem;
+      color: #18191b;
+      background: var(--site-accent);
+      font: 600 .9375rem/1.25 "Manrope", system-ui, sans-serif;
+      text-align: center;
+      text-decoration: none;
+      transition: background-color 140ms ease, color 140ms ease;
     }
-    .context { display: flex; align-items: center; gap: 10px; margin-bottom: 24px; color: var(--md-sys-color-on-surface-variant); font-size: .875rem; line-height: 1.5; }
-    .context svg { width: 24px; height: 24px; flex: none; color: var(--md-sys-color-primary); }
-    [data-state="error"] .context svg, [data-state="unavailable"] .context svg { color: var(--md-sys-color-error); }
-    h1 { margin: 0; font-size: clamp(1.75rem, 1.4rem + 1.3vw, 2rem); font-weight: 500; line-height: 1.25; letter-spacing: -.025em; text-wrap: balance; overflow-wrap: anywhere; }
-    p { margin: 16px 0 0; font-size: 1rem; line-height: 1.5; color: var(--md-sys-color-on-surface-variant); text-wrap: pretty; }
-    .actions { margin-top: 28px; }
-    md-filled-button { max-width: 100%; }
-    /* A real native link remains usable if JS is disabled or fails. */
-    a#telegram-link { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 12px 24px; border-radius: 9999px; color: var(--md-sys-color-on-primary); background: var(--md-sys-color-primary); font-size: .9375rem; font-weight: 500; text-decoration: none; }
-    a#telegram-link:focus-visible { outline: 3px solid var(--md-sys-color-primary); outline-offset: 4px; }
-    #telegram-link svg { width: 18px; height: 18px; flex: none; }
-    .hint { padding-top: 20px; margin-top: 24px; border-top: 1px solid var(--md-sys-color-outline-variant); font-size: .875rem; line-height: 1.5; }
-    @media (max-width: 480px) {
-      body { padding: 20px 16px; }
-      .brand { margin-bottom: 20px; }
-      .panel { padding: 28px 24px; }
+    a#telegram-link:hover { background: #f4d46b; }
+    a#telegram-link:focus-visible { outline: 2px solid var(--site-accent); outline-offset: 4px; }
+    #telegram-link svg { inline-size: 1.125rem; block-size: 1.125rem; flex: none; }
+    .hint { max-inline-size: 42rem; margin: 1.5rem 0 0; color: var(--site-muted); font-size: .875rem; line-height: 1.5; text-wrap: pretty; }
+    @media (max-width: 30em) {
+      .site-header { min-block-size: 4.5rem; }
+      .brand svg { inline-size: 2rem; block-size: 2rem; }
+      .brand-name { font-size: 1.0625rem; }
+      main { min-block-size: calc(100svh - 4.5rem); padding-block: 3.5rem; }
+      h1 { font-size: clamp(2.5rem, 11vw, 3.25rem); }
+      .description { font-size: 1rem; }
+      a#telegram-link { inline-size: 100%; }
     }
-    @media (max-height: 520px) and (min-width: 481px) {
-      body { padding-block: 16px; }
-      .brand { margin-bottom: 16px; }
-      .panel { padding-block: 24px; }
-      .context { margin-bottom: 16px; }
-      .actions { margin-top: 20px; }
-      .hint { margin-top: 20px; padding-top: 16px; }
+    @media (max-height: 32.5rem) and (min-width: 30.001em) {
+      main { padding-block: 2rem; }
+      .context { margin-block-end: 1rem; }
+      .actions { margin-block-start: 1.25rem; }
+      .hint { margin-block-start: 1rem; }
     }
     @media (prefers-reduced-motion: reduce) {
-      md-filled-button { --md-ripple-hover-duration: 0ms; --md-ripple-pressed-duration: 0ms; }
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
     }
-    @media (forced-colors: active) { .panel { border-color: CanvasText; } }
+    @media (forced-colors: active) {
+      a#telegram-link { border: 1px solid ButtonText; color: ButtonText; background: ButtonFace; }
+      .context svg { color: currentColor; }
+    }
   </style>
 </head>
 <body>
-  <main data-state="${kind}" aria-labelledby="callback-title">
-    <header class="brand">
+  <header class="site-header">
+    <div class="brand">
       <svg viewBox="0 0 1000 1000" aria-hidden="true">
         <rect width="1000" height="1000" fill="#eec643"/>
-        <path d="M244.634 680H182.234V377H239.834L240.434 412.4H243.434L289.034 377H409.634L458.234 458.6V680H395.834V476.6L374.234 440H305.234L244.634 482V680ZM846.8 284V342.8H596V451.4H810.8V514.4H596V680H536V284H846.8Z" fill="#101113"/>
+        <path d="M244.634 680H182.234V377H239.834L240.434 412.4H243.434L289.034 377H409.634L458.234 458.6V680H395.834V476.6L374.234 440H305.234L244.634 482V680ZM846.8 284V342.8H596V451.4H810.8V514.4H596V680H536V284H846.8Z" fill="#18191b"/>
       </svg>
       <span class="brand-name">nonFeature</span>
-    </header>
-    <div class="panel">
-      <div class="context">
+    </div>
+  </header>
+  <main data-state="${kind}" aria-labelledby="callback-title">
+    <section class="result">
+      <p class="context">
         ${callbackIcons[content.icon]}
         <span>Heatmap / ${name}</span>
-      </div>
+      </p>
       <h1 id="callback-title">${title}</h1>
-      <p>${content.description}</p>
+      <p class="description">${content.description}</p>
       <div class="actions">
         <a id="telegram-link" href="tg://">
           ${callbackIcons.send}
@@ -149,9 +172,8 @@ export function callbackPage(state, provider, status = 200) {
         </a>
       </div>
       <p class="hint">${content.hint}</p>
-    </div>
+    </section>
   </main>
-  <script>${buttonScript}</script>
 </body>
 </html>`;
   return new Response(html, {
@@ -161,7 +183,7 @@ export function callbackPage(state, provider, status = 200) {
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
       'referrer-policy': 'no-referrer',
-      'content-security-policy': `default-src 'none'; script-src 'sha256-${buttonScriptHash}'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      'content-security-policy': "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     },
   });
 }

@@ -131,7 +131,7 @@ function assertBrandAndRecovery(html) {
   const markup = documentMarkup(html);
   assert.match(markup, /nonFeature/i);
   assert.match(markup, /<(?:svg|img)\b/i, 'the branded page must retain its logo graphic');
-  for (const color of ['#eec643', '#e24700', '#101113']) {
+  for (const color of ['#eec643', '#18191b']) {
     assert.ok(html.toLowerCase().includes(color), `missing brand color ${color}`);
   }
   const body = markup.match(/<body\b[^>]*>([\s\S]*?)<\/body\s*>/i)?.[1] ?? markup;
@@ -170,16 +170,26 @@ for (const [provider, label] of Object.entries(PROVIDERS)) {
   }
 }
 
-test('callback uses embedded Google Sans and the site’s Feature Mono instead of stock typography', async () => {
+test('callback uses nonFeature dark tokens and an unboxed, responsive result layout', async () => {
   const html = await (await renderPage('complete', 'github')).text();
   const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((match) => match[1]).join('\n');
-  for (const family of ['Google Sans', 'Feature Mono']) {
+  assert.ok(css.includes('--site-bg: #18191b'));
+  assert.ok(css.includes('--site-accent: #eec643'));
+  assert.ok(css.includes('font-family: "Manrope"'));
+  assert.ok(css.includes('font-family: "Feature Mono"'));
+  assert.ok(!css.includes('--md-sys-color') && !css.includes('Google Sans') && !css.includes('.panel {'));
+  assert.doesNotMatch(documentMarkup(html), /class=["']panel["']/);
+});
+
+test('callback uses embedded Manrope and the site’s Feature Mono instead of stock typography', async () => {
+  const html = await (await renderPage('complete', 'github')).text();
+  const css = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)].map((match) => match[1]).join('\n');
+  for (const family of ['Manrope', 'Feature Mono']) {
     assert.match(css, new RegExp(`@font-face\\s*\\{[^}]*font-family:\\s*["']${family}["'][^}]*src:\\s*url\\(data:font/`), `${family} must be embedded, not just named as a fallback`);
   }
-  assert.match(css, /:root\s*\{[^}]*font-family:\s*"Google Sans"/);
-  assert.match(css, /\.brand-name\s*\{[^}]*font-family:\s*"Feature Mono"/);
-  assert.match(css, /--md-ref-typeface-brand:\s*"Google Sans"/);
-  assert.match(css, /--md-ref-typeface-plain:\s*"Google Sans"/);
+  assert.match(css, /:root\s*\{[^}]*font-family:\s*["']Manrope["']/);
+  assert.ok(css.includes('font-family: "Feature Mono"'));
+  assert.doesNotMatch(css, /Google Sans|--md-ref-typeface|--md-sys-color/);
 });
 
 test('callback keeps only non-rendered Feature Mono attribution, not the full font license', async () => {
@@ -205,7 +215,7 @@ test('callback icons come directly from Material Icons assets, with unchanged ge
       const official = await readFile(new URL(`../node_modules/@material-design-icons/svg/outlined/${icon}.svg`, import.meta.url), 'utf8');
       assert.deepEqual(geometry(actual), geometry(official), 'library paths must not be redrawn or approximated');
       assert.match(actual, /aria-hidden="true"/);
-      if (icon === 'send') assert.match(actual, /slot="icon"/);
+      if (icon === 'send') assert.doesNotMatch(actual, /\bslot=/);
     }
     assert.doesNotMatch(markup, /lucide/i);
   }
